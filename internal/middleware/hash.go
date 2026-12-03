@@ -1,4 +1,4 @@
-// Package middleware предоставляет обработку gzip и подписей HTTP-сообщений.
+// Package middleware предоставляет обработку шифрования, gzip и подписей HTTP-сообщений.
 package middleware
 
 import (
