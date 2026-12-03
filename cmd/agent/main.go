@@ -2,50 +2,38 @@ package main
 
 import (
 	"context"
+	"crypto/rsa"
 	"flag"
+	"log"
 	"os"
 	"os/signal"
-	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/Vitaly898/metricsCollector/internal/agent"
+	"github.com/Vitaly898/metricsCollector/internal/cryptoutil"
 )
 
 func main() {
-	addr := flag.String("a", "localhost:8080", "server address")
-	reportInterval := flag.Int("r", 10, "metrics sending interval in seconds")
-	pollInterval := flag.Int("p", 2, "metrics polling interval in seconds")
-	key := flag.String("k", "", "key for hash")
-	rateLimit := flag.Int("l", 1, "max concurrent outgoing requests (worker pool size)")
-	flag.Parse()
-	if envAddr, ok := os.LookupEnv("ADDRESS"); ok {
-		*addr = envAddr
+	cfg, err := parseConfig(os.Args[1:])
+	if err == flag.ErrHelp {
+		return
 	}
-	if envReportInterval, ok := os.LookupEnv("REPORT_INTERVAL"); ok {
-		if v, err := strconv.Atoi(envReportInterval); err == nil {
-			*reportInterval = v
-		}
+	if err != nil {
+		log.Fatalf("Failed to parse agent configuration: %v", err)
 	}
-	if envPollInterval, ok := os.LookupEnv("POLL_INTERVAL"); ok {
-		if v, err := strconv.Atoi(envPollInterval); err == nil {
-			*pollInterval = v
-		}
-	}
-	if envKey, ok := os.LookupEnv("KEY"); ok {
-		*key = envKey
-	}
-	if envRateLimit, ok := os.LookupEnv("RATE_LIMIT"); ok {
-		if v, err := strconv.Atoi(envRateLimit); err == nil {
-			*rateLimit = v
+	var publicKey *rsa.PublicKey
+	if cfg.cryptoKey != "" {
+		publicKey, err = cryptoutil.LoadPublicKey(cfg.cryptoKey)
+		if err != nil {
+			log.Fatalf("Failed to load public key: %v", err)
 		}
 	}
 	collector := agent.NewCollector()
-	sender := agent.NewSender("http://"+*addr, *key)
+	sender := agent.NewSender("http://"+cfg.addr, cfg.key, publicKey)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	a := agent.NewAgent(collector, sender, time.Duration(*pollInterval)*time.Second, time.Duration(*reportInterval)*time.Second, *rateLimit)
+	a := agent.NewAgent(collector, sender, time.Duration(cfg.pollInterval)*time.Second, time.Duration(cfg.reportInterval)*time.Second, cfg.rateLimit)
 	a.Run(ctx)
-
 }

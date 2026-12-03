@@ -2,6 +2,7 @@ package agent
 
 import (
 	"compress/gzip"
+	"crypto/rsa"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -67,7 +68,7 @@ func TestSenderSendsBatchRequest(t *testing.T) {
 	}))
 	defer server.Close()
 
-	sender := NewSender(server.URL, "")
+	sender := NewSender(server.URL, "", nil)
 	sender.Send(map[string]float64{"Alloc": 123.5}, 7)
 
 	mu.Lock()
@@ -133,7 +134,7 @@ func TestSenderRetriesOnServerError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	sender := NewSender(server.URL, "")
+	sender := NewSender(server.URL, "", nil)
 	sender.Send(map[string]float64{"Alloc": 42}, 1)
 
 	mu.Lock()
@@ -184,7 +185,7 @@ func TestSenderSendsHashSHA256Header(t *testing.T) {
 	}))
 	defer server.Close()
 
-	sender := NewSender(server.URL, key)
+	sender := NewSender(server.URL, key, nil)
 	sender.Send(map[string]float64{"Alloc": 42}, 1)
 
 	mu.Lock()
@@ -232,7 +233,7 @@ func TestSenderSendsPollCountDelta(t *testing.T) {
 	}))
 	defer server.Close()
 
-	sender := NewSender(server.URL, "")
+	sender := NewSender(server.URL, "", nil)
 
 	sender.Send(map[string]float64{"Alloc": 1}, 3)
 	mu.Lock()
@@ -248,7 +249,7 @@ func TestSenderSendsPollCountDelta(t *testing.T) {
 	}
 	mu.Unlock()
 
-	newSender := NewSender(server.URL, "")
+	newSender := NewSender(server.URL, "", nil)
 	newSender.Send(map[string]float64{"Alloc": 3}, 2)
 	mu.Lock()
 	if totalPollCount != 7 {
@@ -258,7 +259,7 @@ func TestSenderSendsPollCountDelta(t *testing.T) {
 }
 
 func TestBuildBatchValuesRemainIndependent(t *testing.T) {
-	sender := NewSender("http://localhost:8080", "")
+	sender := NewSender("http://localhost:8080", "", nil)
 	gauges := map[string]float64{"Alloc": 12.5, "Frees": 3}
 	first := sender.BuildBatch(gauges, 7)
 	gauges["Alloc"] = 99
@@ -286,5 +287,21 @@ func TestBuildBatchValuesRemainIndependent(t *testing.T) {
 				t.Errorf("first PollCount delta changed: %v", metric.Delta)
 			}
 		}
+	}
+}
+
+func TestSenderRejectsInvalidEncryptionKey(t *testing.T) {
+	sender := NewSender("http://localhost:8080", "", &rsa.PublicKey{})
+	transport := &stubRoundTripper{handler: func(int) (*http.Response, error) {
+		return okResponse(), nil
+	}}
+	sender.client.Transport = transport
+	status, err := sender.trySendMetrics(sender.BuildBatch(map[string]float64{"Alloc": 42}, 7))
+	if err == nil || status != 0 {
+		t.Fatalf("invalid encryption key: status = %d, error = %v", status, err)
+	}
+	sender.Send(map[string]float64{"Alloc": 42}, 7)
+	if transport.calls != 0 || sender.lastPollCount != 0 {
+		t.Fatalf("encryption failure sent a request or confirmed PollCount: calls = %d, PollCount = %d", transport.calls, sender.lastPollCount)
 	}
 }

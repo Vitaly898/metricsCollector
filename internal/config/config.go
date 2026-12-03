@@ -7,7 +7,7 @@ import (
 	"strconv"
 )
 
-// Config содержит настройки HTTP-сервера, хранения метрик, подписей и аудита.
+// Config содержит настройки HTTP-сервера, хранения метрик, подписей, шифрования и аудита.
 type Config struct {
 	// Addr задаёт адрес прослушивания HTTP: флаг -a, переменная ADDRESS.
 	Addr string
@@ -22,6 +22,9 @@ type Config struct {
 	DatabaseDSN string
 	// Key задаёт ключ HMAC: -k, KEY; пустое значение отключает HashMiddleware.
 	Key string
+	// CryptoKey задаёт путь к приватному RSA-ключу: -crypto-key, CRYPTO_KEY.
+	// Пустое значение отключает расшифрование запросов.
+	CryptoKey string
 	// AuditFile задаёт файл аудита: --audit-file, AUDIT_FILE; пустое значение отключает приёмник.
 	AuditFile string
 	// AuditURL задаёт HTTP-приёмник: --audit-url, AUDIT_URL; пустое значение отключает приёмник.
@@ -34,6 +37,7 @@ func Parse() Config {
 	var cfg Config
 	fs := flag.NewFlagSet("server", flag.ContinueOnError)
 	fs.StringVar(&cfg.Key, "k", "", "key for hash signing")
+	fs.StringVar(&cfg.CryptoKey, "crypto-key", "", "path to RSA private key PEM file")
 	fs.StringVar(&cfg.Addr, "a", "localhost:8080", "server address")
 	fs.IntVar(&cfg.StoreInterval, "i", 300, "interval in seconds for saving metrics to file")
 	fs.StringVar(&cfg.FileStoragePath, "f", "/tmp/metrics-db.json", "path to file for storing metrics")
@@ -65,6 +69,9 @@ func Parse() Config {
 	}
 	if envKey, ok := os.LookupEnv("KEY"); ok {
 		cfg.Key = envKey
+	}
+	if envKey, ok := os.LookupEnv("CRYPTO_KEY"); ok {
+		cfg.CryptoKey = envKey
 	}
 	if envFile, ok := os.LookupEnv("AUDIT_FILE"); ok {
 		cfg.AuditFile = envFile
