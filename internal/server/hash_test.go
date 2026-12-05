@@ -81,7 +81,7 @@ func TestUnsignedJSONRequestsWithSigningKey(t *testing.T) {
 				if err := store.UpdateCounter("PollCount", initialCounter); err != nil {
 					t.Fatal(err)
 				}
-				srv := New(config.Config{Key: key}, store, zap.NewNop(), nil)
+				srv := New(config.Config{Key: key}, store, zap.NewNop(), nil, nil)
 				body := []byte(tt.body)
 				if transport.gzipRequest {
 					var compressed bytes.Buffer

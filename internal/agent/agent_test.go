@@ -41,7 +41,7 @@ func TestAgentRunSendsMetrics(t *testing.T) {
 	defer server.Close()
 
 	collector := NewCollector()
-	sender := NewSender(server.URL, "")
+	sender := NewSender(server.URL, "", nil)
 	a := NewAgent(collector, sender, 10*time.Millisecond, 25*time.Millisecond, 2)
 
 	go a.Run(context.Background())
@@ -95,7 +95,7 @@ func TestAgentRateLimitCapsConcurrentRequests(t *testing.T) {
 	defer server.Close()
 
 	collector := NewCollector()
-	sender := NewSender(server.URL, "")
+	sender := NewSender(server.URL, "", nil)
 	a := NewAgent(collector, sender, 5*time.Millisecond, 10*time.Millisecond, rateLimit)
 
 	go a.Run(context.Background())

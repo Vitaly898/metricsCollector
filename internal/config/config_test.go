@@ -146,3 +146,35 @@ func TestParseAudit(t *testing.T) {
 		})
 	}
 }
+
+func TestParseCryptoKey(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		env  *string
+		want string
+	}{
+		{name: "disabled by default"},
+		{name: "flag", args: []string{"-crypto-key", "private.pem"}, want: "private.pem"},
+		{name: "environment", env: new("env.pem"), want: "env.pem"},
+		{name: "environment overrides flag", args: []string{"-crypto-key=private.pem"}, env: new("env.pem"), want: "env.pem"},
+		{name: "empty environment disables encryption", args: []string{"-crypto-key=private.pem"}, env: new("")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			previousArgs := os.Args
+			t.Cleanup(func() { os.Args = previousArgs })
+			os.Args = append([]string{"server"}, tt.args...)
+			t.Setenv("CRYPTO_KEY", "")
+			if err := os.Unsetenv("CRYPTO_KEY"); err != nil {
+				t.Fatal(err)
+			}
+			if tt.env != nil {
+				t.Setenv("CRYPTO_KEY", *tt.env)
+			}
+			if got := Parse().CryptoKey; got != tt.want {
+				t.Errorf("CryptoKey = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
