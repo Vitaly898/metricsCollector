@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"github.com/Vitaly898/metricsCollector/internal/agent"
 	"github.com/Vitaly898/metricsCollector/internal/cryptoutil"
@@ -34,6 +33,6 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	a := agent.NewAgent(collector, sender, time.Duration(cfg.pollInterval)*time.Second, time.Duration(cfg.reportInterval)*time.Second, cfg.rateLimit)
+	a := agent.NewAgent(collector, sender, cfg.pollInterval, cfg.reportInterval, cfg.rateLimit)
 	a.Run(ctx)
 }

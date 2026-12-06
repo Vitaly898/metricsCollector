@@ -23,14 +23,14 @@ type FileStorage struct {
 	done          chan struct{}
 }
 
-// NewFileStorage оборачивает mem файловым хранилищем с интервалом в секундах.
+// NewFileStorage оборачивает mem файловым хранилищем с заданным интервалом.
 // При restore значения загружаются из filePath; ошибки загрузки записываются в лог.
 // Нулевой интервал включает синхронную запись, положительный требует вызова Start.
-func NewFileStorage(mem *MemStorage, filePath string, storeInterval int, restore bool) *FileStorage {
+func NewFileStorage(mem *MemStorage, filePath string, storeInterval time.Duration, restore bool) *FileStorage {
 	fs := &FileStorage{
 		MemStorage:    mem,
 		filePath:      filePath,
-		storeInterval: time.Duration(storeInterval) * time.Second,
+		storeInterval: storeInterval,
 		stop:          make(chan struct{}),
 		done:          make(chan struct{}),
 	}

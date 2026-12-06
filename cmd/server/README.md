@@ -6,6 +6,21 @@
 go run ./cmd/server
 ```
 
+Все настройки можно передать через JSON-файл:
+
+```sh
+go run ./cmd/server -config configs/server.example.json
+CONFIG=configs/server.example.json go run ./cmd/server
+```
+
+Флаги `-c` и `-config` равнозначны; `CONFIG` переопределяет путь, а пустое
+значение отключает файл. Приоритет настроек: умолчания → JSON → явно указанные
+флаги → окружение. JSON поддерживает `address`, `restore`, `store_interval`,
+`store_file`, `database_dsn`, `crypto_key`, `key`, `audit_file`, `audit_url`.
+`store_interval` в файле — строка (`"1s"`, `"500ms"`), во флаге `-i` и
+переменной `STORE_INTERVAL` — целые секунды. `STORE_FILE` имеет приоритет
+над совместимым именем `FILE_STORAGE_PATH`.
+
 ## Расшифрование запросов агента
 
 Передайте путь к приватному RSA-ключу в PEM через `-crypto-key` или `CRYPTO_KEY`:

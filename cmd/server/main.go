@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rsa"
 	"database/sql"
+	"flag"
 	"log"
 	"net/http"
 	"os"
@@ -31,7 +32,13 @@ func main() {
 	}
 	defer func() { _ = zapLogger.Sync() }()
 
-	cfg := config.Parse()
+	cfg, err := config.Parse(os.Args[1:])
+	if err == flag.ErrHelp {
+		return
+	}
+	if err != nil {
+		zapLogger.Fatal("Failed to parse server configuration", zap.Error(err))
+	}
 	var privateKey *rsa.PrivateKey
 	if cfg.CryptoKey != "" {
 		privateKey, err = cryptoutil.LoadPrivateKey(cfg.CryptoKey)

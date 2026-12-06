@@ -3,15 +3,15 @@ package main
 import (
 	"errors"
 	"flag"
-	"os"
 	"testing"
+	"time"
 )
 
 func TestParseConfig(t *testing.T) {
 	flagArgs := []string{"-a", "127.0.0.1:9090", "-r", "5", "-crypto-key", "public.pem", "-p", "1", "-k", "flag-secret", "-l", "3"}
-	defaults := agentConfig{addr: "localhost:8080", reportInterval: 10, pollInterval: 2, rateLimit: 1}
-	fromFlags := agentConfig{addr: "127.0.0.1:9090", reportInterval: 5, pollInterval: 1, key: "flag-secret", rateLimit: 3, cryptoKey: "public.pem"}
-	fromEnv := agentConfig{addr: "env:8081", reportInterval: 7, pollInterval: 4, key: "env-secret", rateLimit: 2, cryptoKey: "env.pem"}
+	defaults := agentConfig{addr: "localhost:8080", reportInterval: 10 * time.Second, pollInterval: 2 * time.Second, rateLimit: 1}
+	fromFlags := agentConfig{addr: "127.0.0.1:9090", reportInterval: 5 * time.Second, pollInterval: time.Second, key: "flag-secret", rateLimit: 3, cryptoKey: "public.pem"}
+	fromEnv := agentConfig{addr: "env:8081", reportInterval: 7 * time.Second, pollInterval: 4 * time.Second, key: "env-secret", rateLimit: 2, cryptoKey: "env.pem"}
 	allEnv := map[string]string{
 		"ADDRESS": "env:8081", "REPORT_INTERVAL": "7", "POLL_INTERVAL": "4",
 		"KEY": "env-secret", "RATE_LIMIT": "2", "CRYPTO_KEY": "env.pem",
@@ -35,12 +35,7 @@ func TestParseConfig(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			for _, key := range []string{"ADDRESS", "REPORT_INTERVAL", "POLL_INTERVAL", "KEY", "RATE_LIMIT", "CRYPTO_KEY"} {
-				t.Setenv(key, "")
-				if err := os.Unsetenv(key); err != nil {
-					t.Fatal(err)
-				}
-			}
+			clearAgentEnv(t)
 			for key, value := range tt.env {
 				t.Setenv(key, value)
 			}
@@ -56,6 +51,7 @@ func TestParseConfig(t *testing.T) {
 }
 
 func TestParseConfigErrors(t *testing.T) {
+	clearAgentEnv(t)
 	if _, err := parseConfig([]string{"-h"}); !errors.Is(err, flag.ErrHelp) {
 		t.Errorf("help error = %v, want flag.ErrHelp", err)
 	}

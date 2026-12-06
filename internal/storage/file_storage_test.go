@@ -2,16 +2,16 @@ package storage
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
 
 func TestFileStorageSaveAndLoad(t *testing.T) {
-	path := "/tmp/test-metrics-save-load.json"
-	defer os.Remove(path)
+	path := filepath.Join(t.TempDir(), "metrics.json")
 
 	mem := NewMemStorage()
-	fs := NewFileStorage(mem, path, 60, false)
+	fs := NewFileStorage(mem, path, 60*time.Second, false)
 
 	mem.UpdateGauge("Alloc", 123.45)
 	mem.UpdateCounter("PollCount", 5)
@@ -21,7 +21,7 @@ func TestFileStorageSaveAndLoad(t *testing.T) {
 	}
 
 	newMem := NewMemStorage()
-	newFs := NewFileStorage(newMem, path, 60, false)
+	newFs := NewFileStorage(newMem, path, 60*time.Second, false)
 	if err := newFs.Load(); err != nil {
 		t.Fatalf("Load failed: %v", err)
 	}
@@ -38,8 +38,7 @@ func TestFileStorageSaveAndLoad(t *testing.T) {
 }
 
 func TestFileStorageSyncSaveOnUpdate(t *testing.T) {
-	path := "/tmp/test-metrics-sync.json"
-	defer os.Remove(path)
+	path := filepath.Join(t.TempDir(), "metrics.json")
 
 	mem := NewMemStorage()
 	fs := NewFileStorage(mem, path, 0, false)
@@ -63,12 +62,10 @@ func TestFileStorageSyncSaveOnUpdate(t *testing.T) {
 }
 
 func TestFileStoragePeriodicSave(t *testing.T) {
-	path := "/tmp/test-metrics-periodic.json"
-	defer os.Remove(path)
+	path := filepath.Join(t.TempDir(), "metrics.json")
 
 	mem := NewMemStorage()
-	fs := NewFileStorage(mem, path, 1, false)
-	fs.storeInterval = 10 * time.Millisecond
+	fs := NewFileStorage(mem, path, 10*time.Millisecond, false)
 	fs.Start()
 	defer fs.Stop()
 
@@ -77,7 +74,7 @@ func TestFileStoragePeriodicSave(t *testing.T) {
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		newMem := NewMemStorage()
-		newFs := NewFileStorage(newMem, path, 1, false)
+		newFs := NewFileStorage(newMem, path, time.Second, false)
 		if err := newFs.Load(); err == nil {
 			if v, ok := newMem.GetGauge("Alloc"); ok && v == 77.7 {
 				return
@@ -91,11 +88,10 @@ func TestFileStoragePeriodicSave(t *testing.T) {
 }
 
 func TestFileStorageLoadMissingFile(t *testing.T) {
-	path := "/tmp/test-metrics-missing.json"
-	defer os.Remove(path)
+	path := filepath.Join(t.TempDir(), "missing.json")
 
 	mem := NewMemStorage()
-	fs := NewFileStorage(mem, path, 60, false)
+	fs := NewFileStorage(mem, path, 60*time.Second, false)
 
 	if err := fs.Load(); err != nil {
 		t.Errorf("Load should not return error for missing file: %v", err)

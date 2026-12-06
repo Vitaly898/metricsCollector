@@ -1,23 +1,22 @@
 package config
 
 import (
-	"os"
 	"testing"
+	"time"
 )
 
 func TestParseDefaultValues(t *testing.T) {
-	os.Args = []string{"server"}
-	for _, key := range []string{"ADDRESS", "STORE_INTERVAL", "FILE_STORAGE_PATH", "RESTORE"} {
-		os.Unsetenv(key)
+	clearServerEnv(t)
+	cfg, err := Parse(nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	cfg := Parse()
 
 	if cfg.Addr != "localhost:8080" {
 		t.Errorf("Addr = %q, want localhost:8080", cfg.Addr)
 	}
-	if cfg.StoreInterval != 300 {
-		t.Errorf("StoreInterval = %d, want 300", cfg.StoreInterval)
+	if cfg.StoreInterval != 300*time.Second {
+		t.Errorf("StoreInterval = %v, want 300s", cfg.StoreInterval)
 	}
 	if cfg.FileStoragePath != "/tmp/metrics-db.json" {
 		t.Errorf("FileStoragePath = %q, want /tmp/metrics-db.json", cfg.FileStoragePath)
@@ -28,24 +27,23 @@ func TestParseDefaultValues(t *testing.T) {
 }
 
 func TestParseFlags(t *testing.T) {
-	os.Args = []string{
-		"server",
+	clearServerEnv(t)
+	args := []string{
 		"-a", "127.0.0.1:9090",
 		"-i", "60",
 		"-f", "/data/metrics.json",
 		"-r=false",
 	}
-	for _, key := range []string{"ADDRESS", "STORE_INTERVAL", "FILE_STORAGE_PATH", "RESTORE"} {
-		os.Unsetenv(key)
+	cfg, err := Parse(args)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	cfg := Parse()
 
 	if cfg.Addr != "127.0.0.1:9090" {
 		t.Errorf("Addr = %q, want 127.0.0.1:9090", cfg.Addr)
 	}
-	if cfg.StoreInterval != 60 {
-		t.Errorf("StoreInterval = %d, want 60", cfg.StoreInterval)
+	if cfg.StoreInterval != 60*time.Second {
+		t.Errorf("StoreInterval = %v, want 60s", cfg.StoreInterval)
 	}
 	if cfg.FileStoragePath != "/data/metrics.json" {
 		t.Errorf("FileStoragePath = %q, want /data/metrics.json", cfg.FileStoragePath)
@@ -56,25 +54,28 @@ func TestParseFlags(t *testing.T) {
 }
 
 func TestParseEnvOverridesFlags(t *testing.T) {
-	os.Args = []string{
-		"server",
+	clearServerEnv(t)
+	args := []string{
 		"-a", "127.0.0.1:9090",
 		"-i", "60",
 		"-f", "/data/metrics.json",
-		"-r", "false",
+		"-r=false",
 	}
 	t.Setenv("ADDRESS", "0.0.0.0:7777")
 	t.Setenv("STORE_INTERVAL", "10")
 	t.Setenv("FILE_STORAGE_PATH", "/env/metrics.json")
 	t.Setenv("RESTORE", "true")
 
-	cfg := Parse()
+	cfg, err := Parse(args)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if cfg.Addr != "0.0.0.0:7777" {
 		t.Errorf("Addr = %q, want 0.0.0.0:7777", cfg.Addr)
 	}
-	if cfg.StoreInterval != 10 {
-		t.Errorf("StoreInterval = %d, want 10", cfg.StoreInterval)
+	if cfg.StoreInterval != 10*time.Second {
+		t.Errorf("StoreInterval = %v, want 10s", cfg.StoreInterval)
 	}
 	if cfg.FileStoragePath != "/env/metrics.json" {
 		t.Errorf("FileStoragePath = %q, want /env/metrics.json", cfg.FileStoragePath)
@@ -127,19 +128,14 @@ func TestParseAudit(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			previousArgs := os.Args
-			t.Cleanup(func() { os.Args = previousArgs })
-			os.Args = append([]string{"server"}, tt.args...)
-			for _, key := range []string{"AUDIT_FILE", "AUDIT_URL"} {
-				t.Setenv(key, "")
-				if err := os.Unsetenv(key); err != nil {
-					t.Fatal(err)
-				}
-			}
+			clearServerEnv(t)
 			for key, value := range tt.env {
 				t.Setenv(key, value)
 			}
-			cfg := Parse()
+			cfg, err := Parse(tt.args)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if cfg.AuditFile != tt.wantFile || cfg.AuditURL != tt.wantURL {
 				t.Errorf("audit config = (%q, %q), want (%q, %q)", cfg.AuditFile, cfg.AuditURL, tt.wantFile, tt.wantURL)
 			}
@@ -162,17 +158,15 @@ func TestParseCryptoKey(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			previousArgs := os.Args
-			t.Cleanup(func() { os.Args = previousArgs })
-			os.Args = append([]string{"server"}, tt.args...)
-			t.Setenv("CRYPTO_KEY", "")
-			if err := os.Unsetenv("CRYPTO_KEY"); err != nil {
-				t.Fatal(err)
-			}
+			clearServerEnv(t)
 			if tt.env != nil {
 				t.Setenv("CRYPTO_KEY", *tt.env)
 			}
-			if got := Parse().CryptoKey; got != tt.want {
+			cfg, err := Parse(tt.args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.CryptoKey; got != tt.want {
 				t.Errorf("CryptoKey = %q, want %q", got, tt.want)
 			}
 		})

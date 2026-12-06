@@ -7,6 +7,19 @@
 go run ./cmd/agent -a localhost:8080
 ```
 
+Все настройки можно передать через JSON-файл:
+
+```sh
+go run ./cmd/agent -c configs/agent.example.json
+CONFIG=configs/agent.example.json go run ./cmd/agent
+```
+
+Флаги `-c` и `-config` равнозначны; `CONFIG` переопределяет путь, а пустое
+значение отключает файл. Приоритет настроек: умолчания → JSON → явно указанные
+флаги → окружение. JSON поддерживает `address`, `report_interval`, `poll_interval`,
+`crypto_key`, `key`, `rate_limit`. Интервалы в файле — строки (`"1s"`, `"250ms"`),
+во флагах и окружении — целые секунды. Интервалы агента должны быть положительными.
+
 Для шифрования запросов передайте путь к публичному RSA-ключу в PEM:
 
 ```sh
