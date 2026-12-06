@@ -3,6 +3,7 @@ package storage
 import (
 	"encoding/json"
 	"os"
+	"sync"
 	"time"
 
 	"go.uber.org/zap"
@@ -21,16 +22,20 @@ type FileStorage struct {
 	storeInterval time.Duration
 	stop          chan struct{}
 	done          chan struct{}
+	saveMu        sync.Mutex
+	startOnce     sync.Once
+	stopOnce      sync.Once
+	stopErr       error
 }
 
-// NewFileStorage оборачивает mem файловым хранилищем с интервалом в секундах.
+// NewFileStorage оборачивает mem файловым хранилищем с заданным интервалом.
 // При restore значения загружаются из filePath; ошибки загрузки записываются в лог.
 // Нулевой интервал включает синхронную запись, положительный требует вызова Start.
-func NewFileStorage(mem *MemStorage, filePath string, storeInterval int, restore bool) *FileStorage {
+func NewFileStorage(mem *MemStorage, filePath string, storeInterval time.Duration, restore bool) *FileStorage {
 	fs := &FileStorage{
 		MemStorage:    mem,
 		filePath:      filePath,
-		storeInterval: time.Duration(storeInterval) * time.Second,
+		storeInterval: storeInterval,
 		stop:          make(chan struct{}),
 		done:          make(chan struct{}),
 	}
@@ -86,6 +91,9 @@ func (fs *FileStorage) UpdateMetrics(metrics []models.Metrics) error {
 
 // Save записывает снимок всех метрик во временный файл и переименовывает его в filePath.
 func (fs *FileStorage) Save() error {
+	fs.saveMu.Lock()
+	defer fs.saveMu.Unlock()
+
 	fs.mu.Lock()
 	metrics := fs.getAllMetricsLocked()
 	fs.mu.Unlock()
@@ -139,12 +147,15 @@ func (fs *FileStorage) Load() error {
 }
 
 // Start запускает периодическое сохранение при положительном интервале.
-// Для экземпляра с фоновым сохранением вызывается один раз перед Stop.
+// Повторные и одновременные вызовы безопасны, после Stop сохранение не возобновляется.
 func (fs *FileStorage) Start() {
-	if fs.storeInterval <= 0 {
-		return
-	}
-	go fs.saver()
+	fs.startOnce.Do(func() {
+		if fs.storeInterval <= 0 {
+			close(fs.done)
+			return
+		}
+		go fs.saver()
+	})
 }
 
 func (fs *FileStorage) saver() {
@@ -154,9 +165,6 @@ func (fs *FileStorage) saver() {
 	for {
 		select {
 		case <-fs.stop:
-			if err := fs.Save(); err != nil {
-				logger.Errorw("Failed to save metrics", "error", err)
-			}
 			return
 		case <-ticker.C:
 			if err := fs.Save(); err != nil {
@@ -166,13 +174,15 @@ func (fs *FileStorage) saver() {
 	}
 }
 
-// Stop останавливает запущенное фоновое сохранение и ожидает финальной записи.
-// При положительном интервале вызывается один раз после Start;
-// при неположительном интервале ничего не делает.
-func (fs *FileStorage) Stop() {
-	if fs.storeInterval <= 0 {
-		return
-	}
-	close(fs.stop)
-	<-fs.done
+// Stop останавливает фоновое сохранение, записывает финальный снимок при любом
+// интервале и возвращает ошибку записи. Обновления должны завершиться до Stop.
+// Безопасен без Start, при повторных и одновременных вызовах.
+func (fs *FileStorage) Stop() error {
+	fs.stopOnce.Do(func() {
+		close(fs.stop)
+		fs.Start()
+		<-fs.done
+		fs.stopErr = fs.Save()
+	})
+	return fs.stopErr
 }
