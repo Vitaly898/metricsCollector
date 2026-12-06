@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/rsa"
 	"database/sql"
+	"flag"
 	"log"
 	"net/http"
 	"os"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/Vitaly898/metricsCollector/internal/audit"
 	"github.com/Vitaly898/metricsCollector/internal/config"
+	"github.com/Vitaly898/metricsCollector/internal/cryptoutil"
 	"github.com/Vitaly898/metricsCollector/internal/handler"
 	"github.com/Vitaly898/metricsCollector/internal/repository"
 	"github.com/Vitaly898/metricsCollector/internal/server"
@@ -29,7 +32,20 @@ func main() {
 	}
 	defer func() { _ = zapLogger.Sync() }()
 
-	cfg := config.Parse()
+	cfg, err := config.Parse(os.Args[1:])
+	if err == flag.ErrHelp {
+		return
+	}
+	if err != nil {
+		zapLogger.Fatal("Failed to parse server configuration", zap.Error(err))
+	}
+	var privateKey *rsa.PrivateKey
+	if cfg.CryptoKey != "" {
+		privateKey, err = cryptoutil.LoadPrivateKey(cfg.CryptoKey)
+		if err != nil {
+			zapLogger.Fatal("Failed to load private key", zap.Error(err))
+		}
+	}
 
 	var observers []audit.Observer
 	if cfg.AuditURL != "" {
@@ -82,7 +98,7 @@ func main() {
 		store = fileStorage
 	}
 
-	srv := server.New(cfg, store, zapLogger, publisher)
+	srv := server.New(cfg, store, zapLogger, publisher, privateKey)
 
 	go func() {
 		if err := srv.Run(); err != nil && err != http.ErrServerClosed {

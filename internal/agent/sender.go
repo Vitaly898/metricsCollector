@@ -2,14 +2,15 @@ package agent
 
 import (
 	"bytes"
+	"crypto/rsa"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"sync"
 
-	"github.com/Vitaly898/metricsCollector/internal/hash"
-
 	"github.com/Vitaly898/metricsCollector/internal/compress"
+	"github.com/Vitaly898/metricsCollector/internal/cryptoutil"
+	"github.com/Vitaly898/metricsCollector/internal/hash"
 	models "github.com/Vitaly898/metricsCollector/internal/model"
 )
 
@@ -20,14 +21,17 @@ type Sender struct {
 	mu            sync.Mutex
 	lastPollCount int64
 	key           string
+	publicKey     *rsa.PublicKey
 }
 
 // NewSender создаёт отправитель на POST baseURL/updates/ с gzip и повторами запросов.
 // Непустой key включает подпись JSON-тела в заголовке HashSHA256.
-func NewSender(baseURL string, key string) *Sender {
+// Ненулевой publicKey включает шифрование тела после gzip; ключ нельзя изменять после вызова.
+func NewSender(baseURL string, key string, publicKey *rsa.PublicKey) *Sender {
 	return &Sender{
-		baseURL: baseURL,
-		key:     key,
+		baseURL:   baseURL,
+		key:       key,
+		publicKey: publicKey,
 		client: &http.Client{
 			Transport: NewRetryRoundTripper(nil, defaultRetryIntervals),
 		},
@@ -42,18 +46,27 @@ func (s *Sender) trySendMetrics(metrics []models.Metrics) (int, error) {
 		return 0, err
 	}
 
-	compressed, err := compress.Compress(body)
+	payload, err := compress.Compress(body)
 	if err != nil {
 		return 0, err
 	}
+	if s.publicKey != nil {
+		payload, err = cryptoutil.Encrypt(payload, s.publicKey)
+		if err != nil {
+			return 0, err
+		}
+	}
 
-	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(compressed))
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(payload))
 	if err != nil {
 		return 0, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Content-Encoding", "gzip")
 	req.Header.Set("Accept-Encoding", "gzip")
+	if s.publicKey != nil {
+		req.Header.Set(cryptoutil.EncryptionHeader, cryptoutil.EncryptionAlgorithm)
+	}
 	if s.key != "" {
 		req.Header.Set("HashSHA256", hash.Compute(body, s.key))
 	}
