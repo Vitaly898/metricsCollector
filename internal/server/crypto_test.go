@@ -72,7 +72,9 @@ func TestEncryptedSenderPipeline(t *testing.T) {
 				gauge     float64
 				pollCount int64
 			}{{123.5, 3}, {222.5, 5}} {
-				sender.Send(map[string]float64{"Alloc": tt.gauge}, tt.pollCount)
+				if err := sender.Send(map[string]float64{"Alloc": tt.gauge}, tt.pollCount); err != nil {
+					t.Fatal(err)
+				}
 				select {
 				case request := <-requests:
 					if request.err != nil {

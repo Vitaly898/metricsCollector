@@ -30,9 +30,11 @@ func main() {
 	}
 	collector := agent.NewCollector()
 	sender := agent.NewSender("http://"+cfg.addr, cfg.key, publicKey)
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT)
 	defer stop()
 
 	a := agent.NewAgent(collector, sender, cfg.pollInterval, cfg.reportInterval, cfg.rateLimit)
-	a.Run(ctx)
+	if err := a.Run(ctx); err != nil {
+		log.Fatalf("Failed to finish sending metrics: %v", err)
+	}
 }

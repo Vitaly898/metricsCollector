@@ -80,7 +80,9 @@ func TestEncryptedSenderRetries(t *testing.T) {
 			})
 			sender := NewSender("http://localhost:8080", cryptoRetrySigningKey, &key.PublicKey)
 			sender.client.Transport = NewRetryRoundTripper(transport, []time.Duration{0})
-			sender.Send(map[string]float64{"Alloc": 42}, 7)
+			if err := sender.Send(map[string]float64{"Alloc": 42}, 7); err != nil {
+				t.Fatal(err)
+			}
 			if len(bodies) != 2 || sender.lastPollCount != 7 {
 				t.Fatalf("attempts = %d, confirmed PollCount = %d, want 2 and 7", len(bodies), sender.lastPollCount)
 			}
@@ -133,12 +135,16 @@ func TestEncryptedSenderRetainsUnconfirmedPollCount(t *testing.T) {
 			})
 			sender := NewSender("http://localhost:8080", cryptoRetrySigningKey, &key.PublicKey)
 			sender.client.Transport = NewRetryRoundTripper(transport, []time.Duration{0})
-			sender.Send(map[string]float64{"Alloc": 42}, 7)
+			if err := sender.Send(map[string]float64{"Alloc": 42}, 7); err == nil {
+				t.Fatal("rejected batch returned no error")
+			}
 			if attempts != tt.wantAttempts || sender.lastPollCount != 0 {
 				t.Fatalf("attempts = %d, confirmed PollCount = %d, want %d and 0", attempts, sender.lastPollCount, tt.wantAttempts)
 			}
 			reject = false
-			sender.Send(map[string]float64{"Alloc": 43}, 9)
+			if err := sender.Send(map[string]float64{"Alloc": 43}, 9); err != nil {
+				t.Fatal(err)
+			}
 			if attempts != tt.wantAttempts+1 || sender.lastPollCount != 9 {
 				t.Fatalf("recovery attempts = %d, confirmed PollCount = %d", attempts, sender.lastPollCount)
 			}

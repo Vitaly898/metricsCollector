@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"crypto/rsa"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -69,7 +70,9 @@ func TestSenderSendsBatchRequest(t *testing.T) {
 	defer server.Close()
 
 	sender := NewSender(server.URL, "", nil)
-	sender.Send(map[string]float64{"Alloc": 123.5}, 7)
+	if err := sender.Send(map[string]float64{"Alloc": 123.5}, 7); err != nil {
+		t.Fatal(err)
+	}
 
 	mu.Lock()
 	got := append([]recordedBatch(nil), batches...)
@@ -135,7 +138,9 @@ func TestSenderRetriesOnServerError(t *testing.T) {
 	defer server.Close()
 
 	sender := NewSender(server.URL, "", nil)
-	sender.Send(map[string]float64{"Alloc": 42}, 1)
+	if err := sender.Send(map[string]float64{"Alloc": 42}, 1); err != nil {
+		t.Fatal(err)
+	}
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -186,7 +191,9 @@ func TestSenderSendsHashSHA256Header(t *testing.T) {
 	defer server.Close()
 
 	sender := NewSender(server.URL, key, nil)
-	sender.Send(map[string]float64{"Alloc": 42}, 1)
+	if err := sender.Send(map[string]float64{"Alloc": 42}, 1); err != nil {
+		t.Fatal(err)
+	}
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -235,14 +242,18 @@ func TestSenderSendsPollCountDelta(t *testing.T) {
 
 	sender := NewSender(server.URL, "", nil)
 
-	sender.Send(map[string]float64{"Alloc": 1}, 3)
+	if err := sender.Send(map[string]float64{"Alloc": 1}, 3); err != nil {
+		t.Fatal(err)
+	}
 	mu.Lock()
 	if totalPollCount != 3 {
 		t.Errorf("after first send totalPollCount = %d, want 3", totalPollCount)
 	}
 	mu.Unlock()
 
-	sender.Send(map[string]float64{"Alloc": 2}, 5)
+	if err := sender.Send(map[string]float64{"Alloc": 2}, 5); err != nil {
+		t.Fatal(err)
+	}
 	mu.Lock()
 	if totalPollCount != 5 {
 		t.Errorf("after second send totalPollCount = %d, want 5", totalPollCount)
@@ -250,7 +261,9 @@ func TestSenderSendsPollCountDelta(t *testing.T) {
 	mu.Unlock()
 
 	newSender := NewSender(server.URL, "", nil)
-	newSender.Send(map[string]float64{"Alloc": 3}, 2)
+	if err := newSender.Send(map[string]float64{"Alloc": 3}, 2); err != nil {
+		t.Fatal(err)
+	}
 	mu.Lock()
 	if totalPollCount != 7 {
 		t.Errorf("after restart send totalPollCount = %d, want 7", totalPollCount)
@@ -300,8 +313,24 @@ func TestSenderRejectsInvalidEncryptionKey(t *testing.T) {
 	if err == nil || status != 0 {
 		t.Fatalf("invalid encryption key: status = %d, error = %v", status, err)
 	}
-	sender.Send(map[string]float64{"Alloc": 42}, 7)
+	if err := sender.Send(map[string]float64{"Alloc": 42}, 7); err == nil {
+		t.Fatal("invalid encryption key returned no error")
+	}
 	if transport.calls != 0 || sender.lastPollCount != 0 {
 		t.Fatalf("encryption failure sent a request or confirmed PollCount: calls = %d, PollCount = %d", transport.calls, sender.lastPollCount)
+	}
+}
+
+func TestSenderReturnsNetworkError(t *testing.T) {
+	want := errors.New("network unavailable")
+	sender := NewSender("http://localhost:8080", "", nil)
+	sender.client.Transport = &stubRoundTripper{handler: func(int) (*http.Response, error) {
+		return nil, want
+	}}
+	if err := sender.Send(map[string]float64{"Alloc": 42}, 7); !errors.Is(err, want) {
+		t.Fatalf("Send error = %v, want underlying network error", err)
+	}
+	if sender.lastPollCount != 0 {
+		t.Fatalf("failed delivery confirmed PollCount %d", sender.lastPollCount)
 	}
 }

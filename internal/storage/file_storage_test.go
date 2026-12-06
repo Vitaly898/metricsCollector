@@ -67,7 +67,11 @@ func TestFileStoragePeriodicSave(t *testing.T) {
 	mem := NewMemStorage()
 	fs := NewFileStorage(mem, path, 10*time.Millisecond, false)
 	fs.Start()
-	defer fs.Stop()
+	defer func() {
+		if err := fs.Stop(); err != nil {
+			t.Errorf("Stop failed: %v", err)
+		}
+	}()
 
 	mem.UpdateGauge("Alloc", 77.7)
 

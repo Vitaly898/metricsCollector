@@ -4,13 +4,14 @@ import (
 	"context"
 	"crypto/rsa"
 	"database/sql"
+	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"go.uber.org/zap"
 
@@ -26,24 +27,37 @@ import (
 )
 
 func main() {
+	if err := run(os.Args[1:]); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// run returns after all deferred cleanup, before main reports a fatal error.
+func run(args []string) error {
 	zapLogger, err := zap.NewProduction()
 	if err != nil {
-		log.Fatalf("Failed to init logger: %v", err)
+		return fmt.Errorf("init logger: %w", err)
 	}
 	defer func() { _ = zapLogger.Sync() }()
 
-	cfg, err := config.Parse(os.Args[1:])
-	if err == flag.ErrHelp {
-		return
+	cfg, err := config.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		return nil
 	}
 	if err != nil {
-		zapLogger.Fatal("Failed to parse server configuration", zap.Error(err))
+		return fmt.Errorf("parse server configuration: %w", err)
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT)
+	defer stop()
+	return runServer(ctx, cfg, zapLogger)
+}
+
+func runServer(ctx context.Context, cfg config.Config, zapLogger *zap.Logger) (err error) {
 	var privateKey *rsa.PrivateKey
 	if cfg.CryptoKey != "" {
 		privateKey, err = cryptoutil.LoadPrivateKey(cfg.CryptoKey)
 		if err != nil {
-			zapLogger.Fatal("Failed to load private key", zap.Error(err))
+			return fmt.Errorf("load private key: %w", err)
 		}
 	}
 
@@ -51,18 +65,18 @@ func main() {
 	if cfg.AuditURL != "" {
 		observer, err := audit.NewHTTPObserver(cfg.AuditURL)
 		if err != nil {
-			zapLogger.Fatal("Failed to init HTTP audit", zap.Error(err))
+			return fmt.Errorf("init HTTP audit: %w", err)
 		}
 		observers = append(observers, observer)
 	}
 	if cfg.AuditFile != "" {
 		observer, err := audit.NewFileObserver(cfg.AuditFile)
 		if err != nil {
-			zapLogger.Fatal("Failed to init file audit", zap.Error(err))
+			return fmt.Errorf("init file audit: %w", err)
 		}
 		defer func() {
-			if err := observer.Close(); err != nil {
-				zapLogger.Error("Failed to close audit file", zap.Error(err))
+			if closeErr := observer.Close(); closeErr != nil {
+				err = errors.Join(err, fmt.Errorf("close audit file: %w", closeErr))
 			}
 		}()
 		observers = append(observers, observer)
@@ -78,42 +92,60 @@ func main() {
 	)
 
 	if cfg.DatabaseDSN != "" {
-		var err error
 		db, err = sql.Open("pgx", cfg.DatabaseDSN)
 		if err != nil {
-			zapLogger.Fatal("Failed to open database", zap.Error(err))
+			return fmt.Errorf("open database: %w", err)
 		}
-		defer func() { _ = db.Close() }()
+		defer func() {
+			if closeErr := db.Close(); closeErr != nil {
+				err = errors.Join(err, fmt.Errorf("close database: %w", closeErr))
+			}
+		}()
 
 		store, err = repository.NewPostgresStorage(db)
 		if err != nil {
-			zapLogger.Fatal("Failed to init database storage", zap.Error(err))
+			return fmt.Errorf("init database storage: %w", err)
 		}
 	} else {
 		memStorage := storage.NewMemStorage()
 		fileStorage := storage.NewFileStorage(memStorage, cfg.FileStoragePath, cfg.StoreInterval, cfg.Restore)
 		fileStorage.Start()
-		defer func() { fileStorage.Stop() }()
+		defer func() {
+			if saveErr := fileStorage.Stop(); saveErr != nil {
+				err = errors.Join(err, fmt.Errorf("save final metrics: %w", saveErr))
+			}
+		}()
 
 		store = fileStorage
 	}
 
 	srv := server.New(cfg, store, zapLogger, publisher, privateKey)
+	return serve(ctx, srv)
+}
 
-	go func() {
-		if err := srv.Run(); err != nil && err != http.ErrServerClosed {
-			zapLogger.Fatal("Failed to start server", zap.Error(err))
-		}
-	}()
+type httpServer interface {
+	Run() error
+	Stop(context.Context) error
+}
 
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
-	<-quit
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := srv.Stop(ctx); err != nil {
-		zapLogger.Error("Failed to shutdown server", zap.Error(err))
+// serve stops accepting connections and waits for active handlers, including
+// synchronous audit notifications. Resources remain open until it returns.
+func serve(ctx context.Context, srv httpServer) error {
+	runErr := make(chan error, 1)
+	go func() { runErr <- srv.Run() }()
+	var err error
+	finished := false
+	select {
+	case <-ctx.Done():
+	case err = <-runErr:
+		finished = true
 	}
+	stopErr := srv.Stop(context.Background())
+	if !finished {
+		err = <-runErr
+	}
+	if errors.Is(err, http.ErrServerClosed) {
+		err = nil
+	}
+	return errors.Join(err, stopErr)
 }
