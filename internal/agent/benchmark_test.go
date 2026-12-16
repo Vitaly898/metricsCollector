@@ -21,7 +21,7 @@ func benchmarkGaugeValues() map[string]float64 {
 }
 
 func BenchmarkBuildBatch(b *testing.B) {
-	sender := NewSender("http://localhost:8080", "")
+	sender := NewSender("http://localhost:8080", "", nil)
 	gauges := benchmarkGaugeValues()
 	b.ReportAllocs()
 	for b.Loop() {

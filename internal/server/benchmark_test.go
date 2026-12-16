@@ -33,14 +33,14 @@ type metricsWorkload struct {
 
 func newMetricsWorkload() *metricsWorkload {
 	store := storage.NewMemStorage()
-	server := New(config.Config{Key: benchmarkKey}, store, zap.NewNop(), nil)
+	server := New(config.Config{Key: benchmarkKey}, store, zap.NewNop(), nil, nil)
 	gauges := make(map[string]float64, 64)
 	for i := range 64 {
 		gauges["Gauge"+strconv.Itoa(i)] = float64(i) + 0.5
 	}
 	return &metricsWorkload{
 		handler: server.httpServer.Handler,
-		sender:  agent.NewSender("http://localhost:8080", benchmarkKey),
+		sender:  agent.NewSender("http://localhost:8080", benchmarkKey, nil),
 		store:   store,
 		gauges:  gauges,
 	}
@@ -84,7 +84,7 @@ func BenchmarkMetricsPipeline(b *testing.B) {
 
 func BenchmarkUpdatesHandler(b *testing.B) {
 	store := storage.NewMemStorage()
-	server := New(config.Config{}, store, zap.NewNop(), nil)
+	server := New(config.Config{}, store, zap.NewNop(), nil, nil)
 	body := []byte(`[{"id":"Alloc","type":"gauge","value":123.5},{"id":"PollCount","type":"counter","delta":1}]`)
 	b.ReportAllocs()
 	for b.Loop() {

@@ -78,7 +78,7 @@ func TestSuccessfulUpdatesPublishAudit(t *testing.T) {
 				events = append(events, event)
 				return nil
 			})
-			srv := New(config.Config{}, store, zap.NewNop(), audit.NewPublisher(observer))
+			srv := New(config.Config{}, store, zap.NewNop(), audit.NewPublisher(observer), nil)
 			req := httptest.NewRequest(http.MethodPost, tt.path, strings.NewReader(tt.body))
 			req.RemoteAddr = tt.address
 			req.Header.Set("X-Forwarded-For", "203.0.113.1")
@@ -156,7 +156,7 @@ func TestFailedUpdatesDoNotPublishAudit(t *testing.T) {
 				t.Errorf("unexpected event for unsuccessful update: %+v", event)
 				return nil
 			})
-			srv := New(config.Config{}, store, zap.NewNop(), audit.NewPublisher(observer))
+			srv := New(config.Config{}, store, zap.NewNop(), audit.NewPublisher(observer), nil)
 			rec := httptest.NewRecorder()
 			srv.httpServer.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, tt.path, strings.NewReader(tt.body)))
 			if rec.Code != tt.status {
@@ -175,7 +175,7 @@ func TestReadRequestsDoNotPublishAudit(t *testing.T) {
 	if err := store.UpdateGauge("Alloc", 12.5); err != nil {
 		t.Fatal(err)
 	}
-	srv := New(config.Config{}, store, zap.NewNop(), audit.NewPublisher(observer))
+	srv := New(config.Config{}, store, zap.NewNop(), audit.NewPublisher(observer), nil)
 	for _, path := range []string{"/", "/ping", "/value/gauge/Alloc"} {
 		rec := httptest.NewRecorder()
 		srv.httpServer.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
@@ -205,7 +205,7 @@ func TestAuditDisabledOrUnavailable(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			store := storage.NewMemStorage()
-			srv := New(config.Config{}, store, zap.NewNop(), publisher)
+			srv := New(config.Config{}, store, zap.NewNop(), publisher, nil)
 			rec := httptest.NewRecorder()
 			srv.httpServer.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/update/counter/PollCount/7", nil))
 			if rec.Code != http.StatusOK {
@@ -234,7 +234,7 @@ func TestAuditWithGzipAndHash(t *testing.T) {
 		events = append(events, event)
 		return nil
 	})
-	srv := New(config.Config{Key: key}, storage.NewMemStorage(), zap.NewNop(), audit.NewPublisher(observer))
+	srv := New(config.Config{Key: key}, storage.NewMemStorage(), zap.NewNop(), audit.NewPublisher(observer), nil)
 	for _, valid := range []bool{true, false} {
 		req := httptest.NewRequest(http.MethodPost, "/updates/", bytes.NewReader(compressed.Bytes()))
 		req.Header.Set("Content-Encoding", "gzip")

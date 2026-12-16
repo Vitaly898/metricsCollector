@@ -41,12 +41,14 @@ func TestAgentRunSendsMetrics(t *testing.T) {
 	defer server.Close()
 
 	collector := NewCollector()
-	sender := NewSender(server.URL, "")
+	sender := NewSender(server.URL, "", nil)
 	a := NewAgent(collector, sender, 10*time.Millisecond, 25*time.Millisecond, 2)
 
 	go a.Run(context.Background())
 	time.Sleep(80 * time.Millisecond)
-	a.Stop()
+	if err := a.Stop(); err != nil {
+		t.Fatal(err)
+	}
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -95,12 +97,14 @@ func TestAgentRateLimitCapsConcurrentRequests(t *testing.T) {
 	defer server.Close()
 
 	collector := NewCollector()
-	sender := NewSender(server.URL, "")
+	sender := NewSender(server.URL, "", nil)
 	a := NewAgent(collector, sender, 5*time.Millisecond, 10*time.Millisecond, rateLimit)
 
 	go a.Run(context.Background())
 	time.Sleep(300 * time.Millisecond)
-	a.Stop()
+	if err := a.Stop(); err != nil {
+		t.Fatal(err)
+	}
 
 	if got := maxSeen.Load(); got > rateLimit {
 		t.Errorf("max concurrent requests = %d, want <= %d", got, rateLimit)

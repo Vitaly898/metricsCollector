@@ -3,6 +3,7 @@ package server
 
 import (
 	"context"
+	"crypto/rsa"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -19,12 +20,15 @@ type Server struct {
 	httpServer *http.Server
 }
 
-// New создаёт сервер с маршрутами метрик, gzip, логированием и необязательной подписью.
+// New создаёт сервер с маршрутами метрик, gzip, логированием, подписью и расшифрованием.
 // store и zapLogger должны быть заданы; nil publisher отключает публикацию аудита.
+// privateKey используется для зашифрованных запросов; nil запрещает такие запросы.
+// Переданный ключ нельзя изменять после вызова.
 // Прослушивание адреса cfg.Addr начинается после вызова Run.
-func New(cfg config.Config, store handler.MetricsStorage, zapLogger *zap.Logger, publisher handler.AuditPublisher) *Server {
+func New(cfg config.Config, store handler.MetricsStorage, zapLogger *zap.Logger, publisher handler.AuditPublisher, privateKey *rsa.PrivateKey) *Server {
 	r := chi.NewRouter()
 	r.Use(logger.Logger(zapLogger.Sugar()))
+	r.Use(middleware.DecryptMiddleware(privateKey))
 	r.Use(middleware.GzipMiddleware)
 	if cfg.Key != "" {
 		r.Use(middleware.HashMiddleware(cfg.Key))
