@@ -113,6 +113,7 @@ func TestEncryptedSenderRetainsUnconfirmedPollCount(t *testing.T) {
 		wantAttempts int
 	}{
 		{name: "HTTP 400 is not retried", status: http.StatusBadRequest, wantAttempts: 1},
+		{name: "HTTP 403 is not retried", status: http.StatusForbidden, wantAttempts: 1},
 		{name: "HTTP 503 exhausts retries", status: http.StatusServiceUnavailable, wantAttempts: 2},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

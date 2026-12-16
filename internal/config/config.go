@@ -4,12 +4,13 @@ package config
 import (
 	"flag"
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"time"
 )
 
-// Config содержит настройки HTTP-сервера, хранения метрик, подписей, шифрования и аудита.
+// Config содержит настройки HTTP-сервера, хранения метрик, подписей, шифрования, подсети и аудита.
 type Config struct {
 	// Addr задаёт адрес прослушивания HTTP: флаг -a, переменная ADDRESS.
 	Addr string
@@ -27,6 +28,9 @@ type Config struct {
 	// CryptoKey задаёт путь к приватному RSA-ключу: -crypto-key, CRYPTO_KEY.
 	// Пустое значение отключает расшифрование запросов.
 	CryptoKey string
+	// TrustedSubnet задаёт доверенную подсеть в CIDR: -t, TRUSTED_SUBNET.
+	// Пустое значение отключает ограничение адресов агентов.
+	TrustedSubnet string
 	// AuditFile задаёт файл аудита: --audit-file, AUDIT_FILE; пустое значение отключает приёмник.
 	AuditFile string
 	// AuditURL задаёт HTTP-приёмник: --audit-url, AUDIT_URL; пустое значение отключает приёмник.
@@ -37,6 +41,7 @@ type Config struct {
 // Путь к JSON задаётся через -c/-config; CONFIG переопределяет оба флага.
 // STORE_FILE имеет приоритет над совместимым именем FILE_STORAGE_PATH.
 // Некорректные значения STORE_INTERVAL и RESTORE в окружении игнорируются.
+// Непустой TrustedSubnet проверяется как IPv4 или IPv6 CIDR после объединения источников.
 func Parse(args []string) (Config, error) {
 	cfg := defaultConfig()
 	flags := defaultConfig()
@@ -44,6 +49,7 @@ func Parse(args []string) (Config, error) {
 	fs := flag.NewFlagSet("server", flag.ContinueOnError)
 	fs.StringVar(&flags.Key, "k", "", "key for hash signing")
 	fs.StringVar(&flags.CryptoKey, "crypto-key", "", "path to RSA private key PEM file")
+	fs.StringVar(&flags.TrustedSubnet, "t", "", "trusted agent subnet in CIDR notation (empty disables restriction)")
 	fs.StringVar(&flags.Addr, "a", cfg.Addr, "server address")
 	fs.Func("i", "interval in seconds for saving metrics to file (default 300)", func(value string) error {
 		interval, err := ParseSeconds(value)
@@ -90,6 +96,8 @@ func Parse(args []string) (Config, error) {
 			cfg.Key = flags.Key
 		case "crypto-key":
 			cfg.CryptoKey = flags.CryptoKey
+		case "t":
+			cfg.TrustedSubnet = flags.TrustedSubnet
 		case "audit-file":
 			cfg.AuditFile = flags.AuditFile
 		case "audit-url":
@@ -97,6 +105,11 @@ func Parse(args []string) (Config, error) {
 		}
 	})
 	applyServerEnv(&cfg)
+	if cfg.TrustedSubnet != "" {
+		if _, _, err := net.ParseCIDR(cfg.TrustedSubnet); err != nil {
+			return Config{}, fmt.Errorf("parse trusted_subnet: %w", err)
+		}
+	}
 	return cfg, nil
 }
 
@@ -117,6 +130,7 @@ type serverJSON struct {
 	DatabaseDSN     *string `json:"database_dsn"`
 	Key             *string `json:"key"`
 	CryptoKey       *string `json:"crypto_key"`
+	TrustedSubnet   *string `json:"trusted_subnet"`
 	AuditFile       *string `json:"audit_file"`
 	AuditURL        *string `json:"audit_url"`
 }
@@ -150,6 +164,9 @@ func loadServerJSON(path string, cfg *Config) error {
 	}
 	if file.CryptoKey != nil {
 		cfg.CryptoKey = *file.CryptoKey
+	}
+	if file.TrustedSubnet != nil {
+		cfg.TrustedSubnet = *file.TrustedSubnet
 	}
 	if file.AuditFile != nil {
 		cfg.AuditFile = *file.AuditFile
@@ -189,6 +206,9 @@ func applyServerEnv(cfg *Config) {
 	}
 	if envKey, ok := os.LookupEnv("CRYPTO_KEY"); ok {
 		cfg.CryptoKey = envKey
+	}
+	if envSubnet, ok := os.LookupEnv("TRUSTED_SUBNET"); ok {
+		cfg.TrustedSubnet = envSubnet
 	}
 	if envFile, ok := os.LookupEnv("AUDIT_FILE"); ok {
 		cfg.AuditFile = envFile

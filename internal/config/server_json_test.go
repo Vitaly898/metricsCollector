@@ -26,7 +26,7 @@ func clearServerEnv(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{
 		"CONFIG", "ADDRESS", "STORE_INTERVAL", "STORE_FILE", "FILE_STORAGE_PATH",
-		"RESTORE", "DATABASE_DSN", "KEY", "CRYPTO_KEY", "AUDIT_FILE", "AUDIT_URL",
+		"RESTORE", "DATABASE_DSN", "KEY", "CRYPTO_KEY", "TRUSTED_SUBNET", "AUDIT_FILE", "AUDIT_URL",
 	} {
 		t.Setenv(key, "")
 		if err := os.Unsetenv(key); err != nil {
@@ -226,6 +226,7 @@ func TestServerConfigErrors(t *testing.T) {
 		{name: "null", json: `null`},
 		{name: "string", json: `"config"`},
 		{name: "wrong string type", json: `{"address":8080}`},
+		{name: "wrong subnet type", json: `{"trusted_subnet":24}`},
 		{name: "wrong bool type", json: `{"restore":"false"}`},
 		{name: "numeric duration", json: `{"store_interval":1}`},
 		{name: "empty duration", json: `{"store_interval":""}`},
