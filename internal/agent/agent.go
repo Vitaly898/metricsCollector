@@ -26,7 +26,7 @@ type MetricsCollector interface {
 // Для экземпляра следует запустить Run один раз.
 type Agent struct {
 	collector    MetricsCollector
-	sender       *Sender
+	sender       BatchSender
 	storage      *Storage
 	pollInterval time.Duration
 	sendInterval time.Duration
@@ -46,7 +46,7 @@ type Agent struct {
 // NewAgent создаёт агент с указанными интервалами сбора и отправки.
 // Интервалы должны быть положительными. rateLimit ограничивает число отправителей
 // и размер очереди; значение меньше единицы заменяется единицей.
-func NewAgent(c MetricsCollector, s *Sender, pollInterval, sendInterval time.Duration, rateLimit int) *Agent {
+func NewAgent(c MetricsCollector, s BatchSender, pollInterval, sendInterval time.Duration, rateLimit int) *Agent {
 	if rateLimit < 1 {
 		rateLimit = 1
 	}
@@ -103,7 +103,7 @@ func (a *Agent) worker() {
 // Run запускает сборщиков и отправителей и блокирует выполнение до отмены ctx
 // или вызова Stop. Затем дожидается начатого сбора, обрабатывает очередь и отправляет
 // финальный снимок с неотправленным приращением PollCount. Сигнал остановки
-// не отменяет HTTP-запросы и ретраи. Ошибка финальной доставки возвращается вызывающему коду.
+// не отменяет активные отправки. Ошибка финальной доставки возвращается вызывающему коду.
 func (a *Agent) Run(ctx context.Context) (err error) {
 	defer func() {
 		a.err = err

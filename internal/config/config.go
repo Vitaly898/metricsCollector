@@ -14,6 +14,9 @@ import (
 type Config struct {
 	// Addr задаёт адрес прослушивания HTTP: флаг -a, переменная ADDRESS.
 	Addr string
+	// GRPCAddr задаёт адрес прослушивания gRPC: -grpc-address, GRPC_ADDRESS.
+	// Пустое значение отключает gRPC-сервер.
+	GRPCAddr string
 	// StoreInterval задаёт период сохранения; 0 включает синхронную запись.
 	// Флаг -i и STORE_INTERVAL задают целые секунды, JSON store_interval — длительность.
 	StoreInterval time.Duration
@@ -51,6 +54,7 @@ func Parse(args []string) (Config, error) {
 	fs.StringVar(&flags.CryptoKey, "crypto-key", "", "path to RSA private key PEM file")
 	fs.StringVar(&flags.TrustedSubnet, "t", "", "trusted agent subnet in CIDR notation (empty disables restriction)")
 	fs.StringVar(&flags.Addr, "a", cfg.Addr, "server address")
+	fs.StringVar(&flags.GRPCAddr, "grpc-address", "", "gRPC listen address (empty disables gRPC)")
 	fs.Func("i", "interval in seconds for saving metrics to file (default 300)", func(value string) error {
 		interval, err := ParseSeconds(value)
 		if err != nil {
@@ -84,6 +88,8 @@ func Parse(args []string) (Config, error) {
 		switch f.Name {
 		case "a":
 			cfg.Addr = flags.Addr
+		case "grpc-address":
+			cfg.GRPCAddr = flags.GRPCAddr
 		case "i":
 			cfg.StoreInterval = flags.StoreInterval
 		case "f":
@@ -124,6 +130,7 @@ func defaultConfig() Config {
 
 type serverJSON struct {
 	Addr            *string `json:"address"`
+	GRPCAddr        *string `json:"grpc_address"`
 	StoreInterval   *string `json:"store_interval"`
 	FileStoragePath *string `json:"store_file"`
 	Restore         *bool   `json:"restore"`
@@ -142,6 +149,9 @@ func loadServerJSON(path string, cfg *Config) error {
 	}
 	if file.Addr != nil {
 		cfg.Addr = *file.Addr
+	}
+	if file.GRPCAddr != nil {
+		cfg.GRPCAddr = *file.GRPCAddr
 	}
 	if file.StoreInterval != nil {
 		interval, err := time.ParseDuration(*file.StoreInterval)
@@ -180,6 +190,9 @@ func loadServerJSON(path string, cfg *Config) error {
 func applyServerEnv(cfg *Config) {
 	if envAddr, ok := os.LookupEnv("ADDRESS"); ok {
 		cfg.Addr = envAddr
+	}
+	if envAddr, ok := os.LookupEnv("GRPC_ADDRESS"); ok {
+		cfg.GRPCAddr = envAddr
 	}
 	if envInterval, ok := os.LookupEnv("STORE_INTERVAL"); ok {
 		if v, err := ParseSeconds(envInterval); err == nil {

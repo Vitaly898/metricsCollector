@@ -120,32 +120,55 @@ func runServer(ctx context.Context, cfg config.Config, zapLogger *zap.Logger) (e
 	}
 
 	srv := server.New(cfg, store, zapLogger, publisher, privateKey)
-	return serve(ctx, srv)
+	servers := []applicationServer{srv}
+	if cfg.GRPCAddr != "" {
+		grpcServer, err := server.NewGRPC(cfg, store, zapLogger, publisher)
+		if err != nil {
+			return fmt.Errorf("init gRPC server: %w", err)
+		}
+		servers = append(servers, grpcServer)
+	}
+	return serve(ctx, servers...)
 }
 
-type httpServer interface {
+type applicationServer interface {
 	Run() error
 	Stop(context.Context) error
 }
 
-// serve stops accepting connections and waits for active handlers, including
-// synchronous audit notifications. Resources remain open until it returns.
-func serve(ctx context.Context, srv httpServer) error {
-	runErr := make(chan error, 1)
-	go func() { runErr <- srv.Run() }()
-	var err error
-	finished := false
+// serve starts all transports and stops them together on cancellation or a serve error.
+// Shutdown begins concurrently, then waits for every handler and audit notification.
+// Storage and audit resources remain open until all transports have stopped.
+func serve(ctx context.Context, servers ...applicationServer) error {
+	if len(servers) == 0 {
+		return nil
+	}
+	runErr := make(chan error, len(servers))
+	for _, srv := range servers {
+		go func() { runErr <- srv.Run() }()
+	}
+	var errs []error
+	finished := 0
 	select {
 	case <-ctx.Done():
-	case err = <-runErr:
-		finished = true
+	case err := <-runErr:
+		finished++
+		if !errors.Is(err, http.ErrServerClosed) {
+			errs = append(errs, err)
+		}
 	}
-	stopErr := srv.Stop(context.Background())
-	if !finished {
-		err = <-runErr
+	stopErr := make(chan error, len(servers))
+	for _, srv := range servers {
+		go func() { stopErr <- srv.Stop(context.Background()) }()
 	}
-	if errors.Is(err, http.ErrServerClosed) {
-		err = nil
+	for range servers {
+		errs = append(errs, <-stopErr)
 	}
-	return errors.Join(err, stopErr)
+	for finished < len(servers) {
+		if err := <-runErr; !errors.Is(err, http.ErrServerClosed) {
+			errs = append(errs, err)
+		}
+		finished++
+	}
+	return errors.Join(errs...)
 }

@@ -1,5 +1,6 @@
 {
   "address": "localhost:8080",
+  "grpc_address": "",
   "restore": true,
   "store_interval": "1s",
   "store_file": "/tmp/metrics-db.json",

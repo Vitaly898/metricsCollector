@@ -167,8 +167,8 @@ func assertFinalShutdownBatch(t *testing.T, a *Agent, batches [][]models.Metrics
 	if !ok || gauge.Value == nil || *gauge.Value != wantGauge {
 		t.Fatalf("final Alloc = %+v, want %v", gauge, wantGauge)
 	}
-	if a.sender.lastPollCount != wantPollCount {
-		t.Errorf("confirmed PollCount = %d, want %d", a.sender.lastPollCount, wantPollCount)
+	if got := a.sender.(*Sender).lastPollCount; got != wantPollCount {
+		t.Errorf("confirmed PollCount = %d, want %d", got, wantPollCount)
 	}
 }
 
@@ -342,8 +342,8 @@ func TestAgentShutdownReturnsFinalDeliveryError(t *testing.T) {
 	if got := a.Stop(); !errors.Is(got, err) {
 		t.Fatalf("Stop error = %v, want Run error %v", got, err)
 	}
-	if a.sender.lastPollCount != 0 {
-		t.Fatalf("failed delivery confirmed PollCount %d", a.sender.lastPollCount)
+	if got := a.sender.(*Sender).lastPollCount; got != 0 {
+		t.Fatalf("failed delivery confirmed PollCount %d", got)
 	}
 }
 
