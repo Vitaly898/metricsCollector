@@ -12,6 +12,7 @@ import (
 
 const serverConfigJSON = `{
 	"address": "file:8081",
+	"grpc_address": "file:3200",
 	"restore": false,
 	"store_interval": "500ms",
 	"store_file": "file.db",
@@ -25,8 +26,8 @@ const serverConfigJSON = `{
 func clearServerEnv(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{
-		"CONFIG", "ADDRESS", "STORE_INTERVAL", "STORE_FILE", "FILE_STORAGE_PATH",
-		"RESTORE", "DATABASE_DSN", "KEY", "CRYPTO_KEY", "AUDIT_FILE", "AUDIT_URL",
+		"CONFIG", "ADDRESS", "GRPC_ADDRESS", "STORE_INTERVAL", "STORE_FILE", "FILE_STORAGE_PATH",
+		"RESTORE", "DATABASE_DSN", "KEY", "CRYPTO_KEY", "TRUSTED_SUBNET", "AUDIT_FILE", "AUDIT_URL",
 	} {
 		t.Setenv(key, "")
 		if err := os.Unsetenv(key); err != nil {
@@ -46,16 +47,17 @@ func writeServerJSON(t *testing.T, data string) string {
 
 func TestServerJSONSources(t *testing.T) {
 	fileConfig := Config{
-		Addr: "file:8081", Restore: false, StoreInterval: 500 * time.Millisecond,
+		Addr: "file:8081", GRPCAddr: "file:3200", Restore: false, StoreInterval: 500 * time.Millisecond,
 		FileStoragePath: "file.db", DatabaseDSN: "file-dsn", Key: "file-secret",
 		CryptoKey: "file-key.pem", AuditFile: "file-audit.jsonl", AuditURL: "http://file/audit",
 	}
 	flagConfig := Config{
-		Addr: "flag:8082", Restore: true, StoreInterval: 7 * time.Second,
+		Addr: "flag:8082", GRPCAddr: "flag:3201", Restore: true, StoreInterval: 7 * time.Second,
 		FileStoragePath: "flag.db", DatabaseDSN: "flag-dsn", Key: "flag-secret",
 		CryptoKey: "flag-key.pem", AuditFile: "flag-audit.jsonl", AuditURL: "http://flag/audit",
 	}
 	flagArgs := []string{
+		"-grpc-address", "flag:3201",
 		"-a", "flag:8082", "-r=true", "-i", "7", "-f", "flag.db", "-d", "flag-dsn",
 		"-k", "flag-secret", "-crypto-key", "flag-key.pem", "-audit-file", "flag-audit.jsonl", "-audit-url", "http://flag/audit",
 	}
@@ -71,12 +73,12 @@ func TestServerJSONSources(t *testing.T) {
 		{
 			name: "environment overrides flags and file", json: serverConfigJSON, args: flagArgs,
 			env: map[string]string{
-				"ADDRESS": "env:8083", "RESTORE": "false", "STORE_INTERVAL": "9", "STORE_FILE": "env.db",
+				"ADDRESS": "env:8083", "GRPC_ADDRESS": "env:3202", "RESTORE": "false", "STORE_INTERVAL": "9", "STORE_FILE": "env.db",
 				"DATABASE_DSN": "env-dsn", "KEY": "env-secret", "CRYPTO_KEY": "env-key.pem",
 				"AUDIT_FILE": "env-audit.jsonl", "AUDIT_URL": "http://env/audit",
 			},
 			want: Config{
-				Addr: "env:8083", Restore: false, StoreInterval: 9 * time.Second,
+				Addr: "env:8083", GRPCAddr: "env:3202", Restore: false, StoreInterval: 9 * time.Second,
 				FileStoragePath: "env.db", DatabaseDSN: "env-dsn", Key: "env-secret",
 				CryptoKey: "env-key.pem", AuditFile: "env-audit.jsonl", AuditURL: "http://env/audit",
 			},
@@ -92,6 +94,7 @@ func TestServerJSONSources(t *testing.T) {
 		{
 			name: "explicit default flags override file", json: serverConfigJSON,
 			args: []string{
+				"-grpc-address=",
 				"-a=localhost:8080", "-r=true", "-i=300", "-f=/tmp/metrics-db.json", "-d=", "-k=",
 				"-crypto-key=", "-audit-file=", "-audit-url=",
 			},
@@ -103,13 +106,13 @@ func TestServerJSONSources(t *testing.T) {
 		},
 		{
 			name: "flag false zero and empty values", json: serverConfigJSON,
-			args: []string{"-a=", "-r=false", "-i=0", "-f=", "-d=", "-k=", "-crypto-key=", "-audit-file=", "-audit-url="},
+			args: []string{"-a=", "-grpc-address=", "-r=false", "-i=0", "-f=", "-d=", "-k=", "-crypto-key=", "-audit-file=", "-audit-url="},
 			want: Config{},
 		},
 		{
 			name: "environment false zero and empty values", json: serverConfigJSON, args: flagArgs,
 			env: map[string]string{
-				"ADDRESS": "", "RESTORE": "false", "STORE_INTERVAL": "0", "STORE_FILE": "", "DATABASE_DSN": "",
+				"ADDRESS": "", "GRPC_ADDRESS": "", "RESTORE": "false", "STORE_INTERVAL": "0", "STORE_FILE": "", "DATABASE_DSN": "",
 				"KEY": "", "CRYPTO_KEY": "", "AUDIT_FILE": "", "AUDIT_URL": "",
 			},
 			want: Config{},
@@ -226,6 +229,8 @@ func TestServerConfigErrors(t *testing.T) {
 		{name: "null", json: `null`},
 		{name: "string", json: `"config"`},
 		{name: "wrong string type", json: `{"address":8080}`},
+		{name: "wrong gRPC address type", json: `{"grpc_address":3200}`},
+		{name: "wrong subnet type", json: `{"trusted_subnet":24}`},
 		{name: "wrong bool type", json: `{"restore":"false"}`},
 		{name: "numeric duration", json: `{"store_interval":1}`},
 		{name: "empty duration", json: `{"store_interval":""}`},

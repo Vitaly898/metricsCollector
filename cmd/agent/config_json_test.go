@@ -12,6 +12,7 @@ import (
 
 const agentConfigJSON = `{
 	"address": "file:8081",
+	"grpc_address": "file:3200",
 	"report_interval": "250ms",
 	"poll_interval": "25ms",
 	"key": "file-secret",
@@ -21,7 +22,7 @@ const agentConfigJSON = `{
 
 func clearAgentEnv(t *testing.T) {
 	t.Helper()
-	for _, key := range []string{"CONFIG", "ADDRESS", "REPORT_INTERVAL", "POLL_INTERVAL", "KEY", "RATE_LIMIT", "CRYPTO_KEY"} {
+	for _, key := range []string{"CONFIG", "ADDRESS", "GRPC_ADDRESS", "REPORT_INTERVAL", "POLL_INTERVAL", "KEY", "RATE_LIMIT", "CRYPTO_KEY"} {
 		t.Setenv(key, "")
 		if err := os.Unsetenv(key); err != nil {
 			t.Fatal(err)
@@ -41,11 +42,11 @@ func writeAgentJSON(t *testing.T, data string) string {
 func TestAgentJSONSources(t *testing.T) {
 	defaults := agentConfig{addr: "localhost:8080", reportInterval: 10 * time.Second, pollInterval: 2 * time.Second, rateLimit: 1}
 	fileConfig := agentConfig{
-		addr: "file:8081", reportInterval: 250 * time.Millisecond, pollInterval: 25 * time.Millisecond,
+		addr: "file:8081", grpcAddr: "file:3200", reportInterval: 250 * time.Millisecond, pollInterval: 25 * time.Millisecond,
 		key: "file-secret", rateLimit: 3, cryptoKey: "file-key.pem",
 	}
-	flagConfig := agentConfig{addr: "flag:8082", reportInterval: 7 * time.Second, pollInterval: 3 * time.Second, key: "flag-secret", rateLimit: 2, cryptoKey: "flag-key.pem"}
-	flagArgs := []string{"-a", "flag:8082", "-r=7", "-p=3", "-k", "flag-secret", "-l=2", "-crypto-key", "flag-key.pem"}
+	flagConfig := agentConfig{addr: "flag:8082", grpcAddr: "flag:3201", reportInterval: 7 * time.Second, pollInterval: 3 * time.Second, key: "flag-secret", rateLimit: 2, cryptoKey: "flag-key.pem"}
+	flagArgs := []string{"-a", "flag:8082", "-grpc-address", "flag:3201", "-r=7", "-p=3", "-k", "flag-secret", "-l=2", "-crypto-key", "flag-key.pem"}
 	for _, tt := range []struct {
 		name string
 		json string
@@ -57,26 +58,26 @@ func TestAgentJSONSources(t *testing.T) {
 		{name: "flags override all file options", json: agentConfigJSON, args: flagArgs, want: flagConfig},
 		{
 			name: "environment overrides flags and file", json: agentConfigJSON, args: flagArgs,
-			env:  map[string]string{"ADDRESS": "env:8083", "REPORT_INTERVAL": "9", "POLL_INTERVAL": "4", "KEY": "env-secret", "RATE_LIMIT": "5", "CRYPTO_KEY": "env-key.pem"},
-			want: agentConfig{addr: "env:8083", reportInterval: 9 * time.Second, pollInterval: 4 * time.Second, key: "env-secret", rateLimit: 5, cryptoKey: "env-key.pem"},
+			env:  map[string]string{"ADDRESS": "env:8083", "GRPC_ADDRESS": "env:3202", "REPORT_INTERVAL": "9", "POLL_INTERVAL": "4", "KEY": "env-secret", "RATE_LIMIT": "5", "CRYPTO_KEY": "env-key.pem"},
+			want: agentConfig{addr: "env:8083", grpcAddr: "env:3202", reportInterval: 9 * time.Second, pollInterval: 4 * time.Second, key: "env-secret", rateLimit: 5, cryptoKey: "env-key.pem"},
 		},
 		{name: "omitted fields keep defaults", json: `{"key":"file-secret"}`, want: agentConfig{addr: defaults.addr, reportInterval: defaults.reportInterval, pollInterval: defaults.pollInterval, rateLimit: 1, key: "file-secret"}},
 		{name: "empty object keeps defaults", json: `{}`, want: defaults},
 		{
 			name: "explicit default flags override file", json: agentConfigJSON,
-			args: []string{"-a=localhost:8080", "-r=10", "-p=2", "-k=", "-l=1", "-crypto-key="}, want: defaults,
+			args: []string{"-a=localhost:8080", "-grpc-address=", "-r=10", "-p=2", "-k=", "-l=1", "-crypto-key="}, want: defaults,
 		},
 		{
 			name: "file zero and empty values", json: `{"address":"","rate_limit":0,"key":"","crypto_key":""}`,
 			want: agentConfig{reportInterval: 10 * time.Second, pollInterval: 2 * time.Second},
 		},
 		{
-			name: "flag zero and empty values", json: agentConfigJSON, args: []string{"-a=", "-l=0", "-k=", "-crypto-key="},
+			name: "flag zero and empty values", json: agentConfigJSON, args: []string{"-a=", "-grpc-address=", "-l=0", "-k=", "-crypto-key="},
 			want: agentConfig{reportInterval: 250 * time.Millisecond, pollInterval: 25 * time.Millisecond},
 		},
 		{
 			name: "environment zero and empty values", json: agentConfigJSON, args: flagArgs,
-			env:  map[string]string{"ADDRESS": "", "RATE_LIMIT": "0", "KEY": "", "CRYPTO_KEY": ""},
+			env:  map[string]string{"ADDRESS": "", "GRPC_ADDRESS": "", "RATE_LIMIT": "0", "KEY": "", "CRYPTO_KEY": ""},
 			want: agentConfig{reportInterval: 7 * time.Second, pollInterval: 3 * time.Second},
 		},
 		{
@@ -167,6 +168,7 @@ func TestAgentConfigJSONErrors(t *testing.T) {
 		{name: "broken JSON", json: `{"address":`},
 		{name: "unknown field", json: `{"poll_intervl":"1s"}`},
 		{name: "wrong address type", json: `{"address":8080}`},
+		{name: "wrong gRPC address type", json: `{"grpc_address":3200}`},
 		{name: "wrong rate limit type", json: `{"rate_limit":1.5}`},
 		{name: "numeric duration", json: `{"report_interval":1}`},
 		{name: "invalid report duration", json: `{"report_interval":"later"}`},

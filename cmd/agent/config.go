@@ -13,6 +13,7 @@ import (
 
 type agentConfig struct {
 	addr           string
+	grpcAddr       string
 	reportInterval time.Duration
 	pollInterval   time.Duration
 	key            string
@@ -26,6 +27,7 @@ func parseConfig(args []string) (agentConfig, error) {
 	var configPath string
 	fs := flag.NewFlagSet("agent", flag.ContinueOnError)
 	fs.StringVar(&flags.addr, "a", cfg.addr, "server address")
+	fs.StringVar(&flags.grpcAddr, "grpc-address", "", "gRPC server address (empty selects HTTP)")
 	fs.Func("r", "metrics sending interval in seconds (default 10)", func(value string) error {
 		interval, err := config.ParseSeconds(value)
 		if err != nil {
@@ -65,6 +67,8 @@ func parseConfig(args []string) (agentConfig, error) {
 		switch f.Name {
 		case "a":
 			cfg.addr = flags.addr
+		case "grpc-address":
+			cfg.grpcAddr = flags.grpcAddr
 		case "r":
 			cfg.reportInterval = flags.reportInterval
 		case "p":
@@ -93,6 +97,7 @@ func defaultAgentConfig() agentConfig {
 
 type agentJSON struct {
 	Addr           *string `json:"address"`
+	GRPCAddr       *string `json:"grpc_address"`
 	ReportInterval *string `json:"report_interval"`
 	PollInterval   *string `json:"poll_interval"`
 	Key            *string `json:"key"`
@@ -107,6 +112,9 @@ func loadAgentJSON(path string, cfg *agentConfig) error {
 	}
 	if file.Addr != nil {
 		cfg.addr = *file.Addr
+	}
+	if file.GRPCAddr != nil {
+		cfg.grpcAddr = *file.GRPCAddr
 	}
 	if file.ReportInterval != nil {
 		interval, err := time.ParseDuration(*file.ReportInterval)
@@ -137,6 +145,9 @@ func loadAgentJSON(path string, cfg *agentConfig) error {
 func applyAgentEnv(cfg *agentConfig) {
 	if envAddr, ok := os.LookupEnv("ADDRESS"); ok {
 		cfg.addr = envAddr
+	}
+	if envAddr, ok := os.LookupEnv("GRPC_ADDRESS"); ok {
+		cfg.grpcAddr = envAddr
 	}
 	if envReportInterval, ok := os.LookupEnv("REPORT_INTERVAL"); ok {
 		if v, err := config.ParseSeconds(envReportInterval); err == nil {

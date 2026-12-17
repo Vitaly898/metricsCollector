@@ -1,10 +1,12 @@
 {
   "address": "localhost:8080",
+  "grpc_address": "",
   "restore": true,
   "store_interval": "1s",
   "store_file": "/tmp/metrics-db.json",
   "database_dsn": "",
   "crypto_key": "",
+  "trusted_subnet": "",
   "key": "",
   "audit_file": "",
   "audit_url": ""

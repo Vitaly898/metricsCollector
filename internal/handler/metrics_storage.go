@@ -3,8 +3,8 @@ package handler
 
 import models "github.com/Vitaly898/metricsCollector/internal/model"
 
-// MetricsStorage задаёт операции хранения, используемые HTTP-обработчиками.
-// Реализация должна поддерживать параллельное выполнение HTTP-запросов.
+// MetricsStorage задаёт операции хранения, используемые обработчиками метрик.
+// Реализация должна поддерживать параллельное выполнение запросов.
 type MetricsStorage interface {
 	// Pinger проверяет доступность хранилища.
 	Pinger

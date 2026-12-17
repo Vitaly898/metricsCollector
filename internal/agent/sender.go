@@ -25,6 +25,7 @@ type Sender struct {
 }
 
 // NewSender создаёт отправитель на POST baseURL/updates/ с gzip и повторами запросов.
+// X-Real-IP содержит локальный IP HTTP-соединения с сервером без порта.
 // Непустой key включает подпись JSON-тела в заголовке HashSHA256.
 // Ненулевой publicKey включает шифрование тела после gzip; ключ нельзя изменять после вызова.
 func NewSender(baseURL string, key string, publicKey *rsa.PublicKey) *Sender {
@@ -33,7 +34,7 @@ func NewSender(baseURL string, key string, publicKey *rsa.PublicKey) *Sender {
 		key:       key,
 		publicKey: publicKey,
 		client: &http.Client{
-			Transport: NewRetryRoundTripper(nil, defaultRetryIntervals),
+			Transport: NewRetryRoundTripper(&realIPRoundTripper{next: http.DefaultTransport}, defaultRetryIntervals),
 		},
 	}
 }
